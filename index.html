@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Neon Survival</title>
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: black;
+    font-family: Arial;
+  }
+  canvas {
+    display: block;
+    margin: auto;
+    background: radial-gradient(circle at center, #02030a, #000);
+  }
+  #hud {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    color: white;
+    font-size: 18px;
+  }
+</style>
+</head>
+<body>
+
+<div id="hud">Score: 0</div>
+<canvas id="c" width="420" height="700"></canvas>
+
+<script>
+const c = document.getElementById("c");
+const ctx = c.getContext("2d");
+
+let player = { x: 210, y: 600, r: 12 };
+let enemies = [];
+let particles = [];
+let score = 0;
+let speedBoost = 1;
+let shake = 0;
+
+// input
+let keys = {};
+document.addEventListener("keydown", e => keys[e.key] = true);
+document.addEventListener("keyup", e => keys[e.key] = false);
+
+// touch control
+c.addEventListener("touchmove", e => {
+  let x = e.touches[0].clientX;
+  player.x = x - (window.innerWidth - c.width)/2;
+});
+
+// spawn enemy
+function spawnEnemy() {
+  let x = Math.random() * c.width;
+  enemies.push({
+    x: x,
+    y: -20,
+    r: 10 + Math.random()*10,
+    vx: (Math.random()-0.5)*2,
+    vy: 1 + Math.random()*2
+  });
+}
+
+// particles
+function explode(x,y,color){
+  for(let i=0;i<12;i++){
+    particles.push({
+      x,y,
+      vx:(Math.random()-0.5)*4,
+      vy:(Math.random()-0.5)*4,
+      life:30,
+      color
+    });
+  }
+}
+
+// collision
+function dist(a,b){
+  return Math.hypot(a.x-b.x,a.y-b.y);
+}
+
+// shake effect
+function applyShake(){
+  if(shake>0){
+    let dx = (Math.random()-0.5)*shake;
+    let dy = (Math.random()-0.5)*shake;
+    ctx.translate(dx,dy);
+    shake *= 0.9;
+  }
+}
+
+// game loop
+function update(){
+
+  ctx.clearRect(0,0,c.width,c.height);
+
+  // background pulse
+  let pulse = Math.sin(Date.now()*0.002)*20;
+  ctx.fillStyle = `rgb(${5+pulse},0,20)`;
+  ctx.fillRect(0,0,c.width,c.height);
+
+  applyShake();
+
+  // player movement
+  if(keys["ArrowLeft"]) player.x -= 5;
+  if(keys["ArrowRight"]) player.x += 5;
+
+  player.x = Math.max(0,Math.min(c.width,player.x));
+
+  // draw player
+  ctx.beginPath();
+  ctx.fillStyle = "cyan";
+  ctx.shadowBlur = 20;
+  ctx.shadowColor = "cyan";
+  ctx.arc(player.x,player.y,player.r,0,Math.PI*2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // enemies
+  for(let i=0;i<enemies.length;i++){
+    let e = enemies[i];
+
+    // AI drift toward player
+    e.x += (player.x - e.x)*0.002;
+    e.y += e.vy * speedBoost;
+
+    ctx.beginPath();
+    ctx.fillStyle = "red";
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = "red";
+    ctx.arc(e.x,e.y,e.r,0,Math.PI*2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    if(dist(player,e) < player.r + e.r){
+      explode(player.x,player.y,"cyan");
+      shake = 10;
+      alert("You survived: " + score);
+      location.reload();
+    }
+
+    if(e.y > c.height+20){
+      enemies.splice(i,1);
+      score++;
+      speedBoost += 0.01;
+      document.getElementById("hud").innerText = "Score: " + score;
+    }
+  }
+
+  // particles
+  for(let i=0;i<particles.length;i++){
+    let p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life--;
+
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x,p.y,3,3);
+
+    if(p.life <= 0){
+      particles.splice(i,1);
+    }
+  }
+
+  requestAnimationFrame(update);
+}
+
+// spawn rhythm gets faster over time
+setInterval(spawnEnemy, 600);
+
+update();
+</script>
+
+</body>
+</html>
