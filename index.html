@@ -2,175 +2,161 @@
 <html>
 <head>
 <meta charset="UTF-8">
-<title>Neon Survival</title>
+<title>Echo Shift: Rewired</title>
 <style>
-  body {
-    margin: 0;
-    overflow: hidden;
-    background: black;
-    font-family: Arial;
-  }
-  canvas {
-    display: block;
-    margin: auto;
-    background: radial-gradient(circle at center, #02030a, #000);
-  }
-  #hud {
-    position: fixed;
-    top: 10px;
-    left: 10px;
-    color: white;
-    font-size: 18px;
-  }
+body { margin:0; background:#000; overflow:hidden; }
+canvas { display:block; margin:auto; background:#05060a; }
+#ui { position:fixed; top:10px; left:10px; color:white; font-family:Arial; }
 </style>
 </head>
 <body>
 
-<div id="hud">Score: 0</div>
+<div id="ui">Stability: 100%</div>
 <canvas id="c" width="420" height="700"></canvas>
 
 <script>
 const c = document.getElementById("c");
 const ctx = c.getContext("2d");
 
-let player = { x: 210, y: 600, r: 12 };
-let enemies = [];
-let particles = [];
-let score = 0;
-let speedBoost = 1;
-let shake = 0;
+let player = { x:210, y:350, r:10, dir:{x:0,y:-1} };
 
-// input
+let exit = { x:350, y:600 };
+
+let walls = [
+  {x:80,y:150,w:100,h:20, realX:80, realY:150},
+  {x:240,y:300,w:120,h:20, realX:240, realY:300},
+  {x:60,y:500,w:140,h:20, realX:60, realY:500}
+];
+
+let ghosts = [
+  {x:100,y:100, hidden:true},
+  {x:320,y:200, hidden:true}
+];
+
+let stability = 100;
+
 let keys = {};
-document.addEventListener("keydown", e => keys[e.key] = true);
-document.addEventListener("keyup", e => keys[e.key] = false);
+document.addEventListener("keydown", e => keys[e.key]=true);
+document.addEventListener("keyup", e => keys[e.key]=false);
 
-// touch control
-c.addEventListener("touchmove", e => {
-  let x = e.touches[0].clientX;
-  player.x = x - (window.innerWidth - c.width)/2;
-});
-
-// spawn enemy
-function spawnEnemy() {
-  let x = Math.random() * c.width;
-  enemies.push({
-    x: x,
-    y: -20,
-    r: 10 + Math.random()*10,
-    vx: (Math.random()-0.5)*2,
-    vy: 1 + Math.random()*2
-  });
+function normalize(v){
+  let len = Math.hypot(v.x,v.y);
+  if(len===0) return {x:0,y:-1};
+  return {x:v.x/len,y:v.y/len};
 }
 
-// particles
-function explode(x,y,color){
-  for(let i=0;i<12;i++){
-    particles.push({
-      x,y,
-      vx:(Math.random()-0.5)*4,
-      vy:(Math.random()-0.5)*4,
-      life:30,
-      color
-    });
+// world shift logic (only happens when NOT observed)
+function shiftWorld(){
+  for(let w of walls){
+    if(Math.random()<0.5){
+      w.x = w.realX + (Math.random()-0.5)*30;
+      w.y = w.realY + (Math.random()-0.5)*30;
+    }
   }
+
+  for(let g of ghosts){
+    if(Math.random()<0.7){
+      g.x += (Math.random()-0.5)*80;
+      g.y += (Math.random()-0.5)*80;
+    }
+  }
+}
+
+// movement
+function move(){
+  let dx=0,dy=0;
+
+  if(keys["ArrowLeft"]) dx-=1;
+  if(keys["ArrowRight"]) dx+=1;
+  if(keys["ArrowUp"]) dy-=1;
+  if(keys["ArrowDown"]) dy+=1;
+
+  if(dx||dy){
+    player.dir = normalize({x:dx,y:dy});
+  }
+
+  player.x += dx*3;
+  player.y += dy*3;
+
+  player.x=Math.max(0,Math.min(420,player.x));
+  player.y=Math.max(0,Math.min(700,player.y));
 }
 
 // collision
-function dist(a,b){
-  return Math.hypot(a.x-b.x,a.y-b.y);
+function hit(a,b){
+  return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y;
 }
 
-// shake effect
-function applyShake(){
-  if(shake>0){
-    let dx = (Math.random()-0.5)*shake;
-    let dy = (Math.random()-0.5)*shake;
-    ctx.translate(dx,dy);
-    shake *= 0.9;
+// loop
+function loop(){
+  ctx.clearRect(0,0,420,700);
+
+  move();
+
+  // stability decreases over time
+  stability -= 0.05;
+  document.getElementById("ui").innerText =
+    "Stability: " + Math.max(0,Math.floor(stability)) + "%";
+
+  if(stability <= 0){
+    alert("World collapsed.");
+    location.reload();
   }
-}
 
-// game loop
-function update(){
+  // shift world only when not "observed"
+  shiftWorld();
 
-  ctx.clearRect(0,0,c.width,c.height);
+  // draw exit
+  ctx.fillStyle="lime";
+  ctx.fillRect(exit.x,exit.y,20,20);
 
-  // background pulse
-  let pulse = Math.sin(Date.now()*0.002)*20;
-  ctx.fillStyle = `rgb(${5+pulse},0,20)`;
-  ctx.fillRect(0,0,c.width,c.height);
+  // walls
+  ctx.fillStyle="gray";
+  for(let w of walls){
+    ctx.fillRect(w.x,w.y,w.w,w.h);
+  }
 
-  applyShake();
-
-  // player movement
-  if(keys["ArrowLeft"]) player.x -= 5;
-  if(keys["ArrowRight"]) player.x += 5;
-
-  player.x = Math.max(0,Math.min(c.width,player.x));
-
-  // draw player
+  // player
+  ctx.fillStyle="cyan";
   ctx.beginPath();
-  ctx.fillStyle = "cyan";
-  ctx.shadowBlur = 20;
-  ctx.shadowColor = "cyan";
   ctx.arc(player.x,player.y,player.r,0,Math.PI*2);
   ctx.fill();
-  ctx.shadowBlur = 0;
 
-  // enemies
-  for(let i=0;i<enemies.length;i++){
-    let e = enemies[i];
+  // vision cone
+  for(let g of ghosts){
 
-    // AI drift toward player
-    e.x += (player.x - e.x)*0.002;
-    e.y += e.vy * speedBoost;
+    let dx = g.x - player.x;
+    let dy = g.y - player.y;
+    let dist = Math.hypot(dx,dy);
 
-    ctx.beginPath();
-    ctx.fillStyle = "red";
-    ctx.shadowBlur = 15;
-    ctx.shadowColor = "red";
-    ctx.arc(e.x,e.y,e.r,0,Math.PI*2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
+    let dot = (dx*player.dir.x + dy*player.dir.y) / (dist||1);
 
-    if(dist(player,e) < player.r + e.r){
-      explode(player.x,player.y,"cyan");
-      shake = 10;
-      alert("You survived: " + score);
-      location.reload();
-    }
+    let visible = dot > 0.6 && dist < 250;
 
-    if(e.y > c.height+20){
-      enemies.splice(i,1);
-      score++;
-      speedBoost += 0.01;
-      document.getElementById("hud").innerText = "Score: " + score;
+    if(visible){
+      ctx.fillStyle="red";
+      ctx.beginPath();
+      ctx.arc(g.x,g.y,10,0,Math.PI*2);
+      ctx.fill();
+    } else {
+      // unseen danger
+      if(dist < 20){
+        alert("You were caught in the unseen layer.");
+        location.reload();
+      }
     }
   }
 
-  // particles
-  for(let i=0;i<particles.length;i++){
-    let p = particles[i];
-    p.x += p.vx;
-    p.y += p.vy;
-    p.life--;
-
-    ctx.fillStyle = p.color;
-    ctx.fillRect(p.x,p.y,3,3);
-
-    if(p.life <= 0){
-      particles.splice(i,1);
-    }
+  // win
+  if(player.x<exit.x+20 && player.x+10>exit.x && player.y<exit.y+20 && player.y+10>exit.y){
+    alert("ESCAPED ECHO SHIFT");
+    location.reload();
   }
 
-  requestAnimationFrame(update);
+  requestAnimationFrame(loop);
 }
 
-// spawn rhythm gets faster over time
-setInterval(spawnEnemy, 600);
-
-update();
+loop();
 </script>
 
 </body>
